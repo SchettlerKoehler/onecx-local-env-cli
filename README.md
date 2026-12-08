@@ -21,6 +21,8 @@ To use an UI in the onecx-local-env, you have to first perform the synchronizati
 After it was synchronized, you need to either add the UI to the docker compose as an image, or run it locally as described in the onecx-local-env repository.
 You can also use a remote `values.yml` by using the URL to it's raw content (e.g., on GitHub).
 
+> **Note:** Microfrontend file names (`<productName>_<uiName>_<key>.json`) and the workspace appId are now derived from the UI name (the `-n, --name` option or the last segment of `image.repository`) instead of `operator.microfrontend.specs.*.remoteName`. If you previously synchronized a UI where the UI name differs from the remote name, microfrontend files created by an older version are cleaned up when you run `sync` with the `-R, --remove` option followed by a normal `sync`. Workspace entries with an appId equal to the old remote name are not removed by this and must be deleted manually from the workspace JSON.
+
 ## Menu entries
 You can create menu entries, that will appear under a new "Custom Applications" top menu in the sidebar.
 The appId will be used as the unique identifier for the entry.

@@ -104,15 +104,24 @@ export class SyncMicrofrontends implements SynchronizationStep<SyncMicrofrontend
 
     const microfrontends = values.operator.microfrontend.specs;
 
-    for (const key of Object.keys(microfrontends)) {
-      const fileName = getSyncFileName(params.productName, params.uiName, key);
-      const filePath = path.join(importsDirectory, fileName);
-
-      if (fs.existsSync(filePath)) {
-        if (dry) {
-          logger.info(`Dry Run: Would remove ${filePath}`);
-        } else {
-          fs.unlinkSync(filePath);
+    for (const [key, spec] of Object.entries(microfrontends)) {
+      const fileNames = [
+        getSyncFileName(params.productName, params.uiName, key),
+      ];
+      // Legacy file name written by versions before the uiName standardization
+      if (spec.remoteName && spec.remoteName !== params.uiName) {
+        fileNames.push(
+          getSyncFileName(params.productName, spec.remoteName, key),
+        );
+      }
+      for (const fileName of fileNames) {
+        const filePath = path.join(importsDirectory, fileName);
+        if (fs.existsSync(filePath)) {
+          if (dry) {
+            logger.info(`Dry Run: Would remove ${filePath}`);
+          } else {
+            fs.unlinkSync(filePath);
+          }
         }
       }
     }

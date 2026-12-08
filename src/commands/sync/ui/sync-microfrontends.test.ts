@@ -222,5 +222,52 @@ describe("SyncMicrofrontends", () => {
         fs.rmSync(envDir, { recursive: true, force: true });
       }
     });
+
+    test("removeSynchronization removes legacy file names with remoteName", () => {
+      const envDir = fs.mkdtempSync(path.join(os.tmpdir(), "sync-mfe-"));
+      const microfrontendsDir = path.join(
+        envDir,
+        "onecx-data",
+        "product-store",
+        "microfrontends",
+      );
+      fs.mkdirSync(microfrontendsDir, { recursive: true });
+
+      // File written by a version before the uiName standardization,
+      // which used spec.remoteName ("onecx-shell") instead of uiName
+      const legacyFilePath = path.join(
+        microfrontendsDir,
+        "test_onecx-shell_shell-toast.json",
+      );
+      fs.writeFileSync(legacyFilePath, "{}");
+
+      const params: SyncMicrofrontendsparams = {
+        ...defaultParams,
+        env: envDir,
+      };
+
+      try {
+        const values = createValues({
+          specs: {
+            "shell-toast": {
+              remoteName: "onecx-shell",
+              name: "shell-toast",
+              description: "Display shell toast notifications",
+              exposedModule: "./OneCXShellToastComponent",
+              note: "Imported MFE",
+              technology: "WEBCOMPONENTMODULE",
+              tagName: "ocx-shell-toast-component",
+              type: "COMPONENT",
+            },
+          },
+        });
+
+        new SyncMicrofrontends().removeSynchronization(values, params);
+
+        expect(fs.readdirSync(microfrontendsDir)).toEqual([]);
+      } finally {
+        fs.rmSync(envDir, { recursive: true, force: true });
+      }
+    });
   });
 });

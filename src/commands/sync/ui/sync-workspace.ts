@@ -30,6 +30,14 @@ export class SyncWorkspace
       return;
     }
 
+    const specs = values.operator.microfrontend.specs;
+    if (!specs || Object.keys(specs).length === 0) {
+      logger.info(
+        "No microfrontend specs found in values file. Skipping synchronization."
+      );
+      return;
+    }
+
     const workspaceName = params.workspaceName ?? "ADMIN";
     const workspaceAndProducts = findWorkspaceAndProducts(
       importsDirectory,

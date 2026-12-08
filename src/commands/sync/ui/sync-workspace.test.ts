@@ -124,4 +124,41 @@ describe("SyncWorkspace", () => {
       fs.rmSync(envDir, { recursive: true, force: true });
     }
   });
+
+  test("skips synchronization when microfrontend specs are empty", () => {
+    const envDir = setupWorkspaceFile();
+    try {
+      const paramsWithEnv: SyncWorkspacesParameters = {
+        ...params,
+        env: envDir,
+      };
+      const emptySpecsValues: OneCXValuesSpecification = {
+        ...values,
+        operator: {
+          ...values.operator!,
+          microfrontend: {
+            entrySuffix: "remoteEntry.js",
+            specs: {},
+          },
+        },
+      };
+
+      new SyncWorkspace().synchronize(emptySpecsValues, paramsWithEnv);
+
+      const workspace = JSON.parse(
+        fs.readFileSync(
+          path.join(envDir, "onecx-data", "workspace", "workspace.json"),
+          "utf8",
+        ),
+      );
+      const product = workspace.workspaces.ADMIN.products.find(
+        (p: { productName: string }) => p.productName === "test",
+      );
+
+      // No microfrontend entry should be added when specs are empty
+      expect(product.microfrontends).toEqual([]);
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
 });
