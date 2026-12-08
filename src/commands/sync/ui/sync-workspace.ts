@@ -75,6 +75,12 @@ export class SyncWorkspace
       microfrontends: [],
     };
 
+    // Defensive: workspace files may contain product entries without a
+    // microfrontends array (e.g. written by older versions). The push below
+    // operates on the product object itself, so the array must be initialized
+    // on it, not on a local alias.
+    product.microfrontends ??= [];
+
     if (product.microfrontends.length > 0) {
       logger.verbose(
         "Found existing microfrontends in product: ",
@@ -135,6 +141,18 @@ export class SyncWorkspace
       return;
     }
 
+    // Older versions wrote workspace microfrontend entries with
+    // appId = spec.remoteName, so those entries can linger next to the
+    // current entry (appId = uiName) and must be removed as well.
+    const specs = values.operator.microfrontend.specs ?? {};
+    const legacyAppIds = new Set(
+      Object.values(specs)
+        .map((s) => s?.remoteName)
+        .filter(
+          (r): r is string => typeof r === "string" && r !== "" && r !== params.uiName,
+        ),
+    );
+
     const workspaceName = params.workspaceName ?? "ADMIN";
     const workspaceAndProducts = findWorkspaceAndProducts(
       importsDirectory,
@@ -168,16 +186,33 @@ export class SyncWorkspace
 
     const product = existingProducts[productIndex];
     const microfrontends = product.microfrontends ?? [];
+    const removedLegacyAppIds = microfrontends
+      .filter(
+        (mf: ProductMicrofrontendSpecification) =>
+          mf.appId !== params.uiName && legacyAppIds.has(mf.appId)
+      )
+      .map((mf: ProductMicrofrontendSpecification) => mf.appId);
     const remainingMicrofrontends = microfrontends.filter(
-      (mf: ProductMicrofrontendSpecification) => mf.appId !== params.uiName
+      (mf: ProductMicrofrontendSpecification) =>
+        mf.appId !== params.uiName && !legacyAppIds.has(mf.appId)
     );
 
     if (remainingMicrofrontends.length === microfrontends.length) {
       logger.verbose(
-        `No microfrontend with appId ${params.uiName} found in product "${params.productName}". Skipping removal.`
+        `No microfrontend with appId ${params.uiName} (or a legacy remote name) found in product "${params.productName}". Skipping removal.`
       );
       return;
     }
+
+    // Residual risk (same accepted condition as for file names): if another
+    // UI of the same product has a uiName equal to this spec's remoteName,
+    // its current entry is indistinguishable from this UI's legacy entry
+    // (there is no content to match). The info log makes it visible.
+    removedLegacyAppIds.forEach((appId) =>
+      logger.info(
+        `Removed legacy workspace entry with appId ${appId} (created from the old remote name).`
+      )
+    );
 
     if (remainingMicrofrontends.length === 0) {
       // The product is no longer used by any UI, so it can be removed

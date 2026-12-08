@@ -1,7 +1,11 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { OneCXValuesSpecification } from "../types";
+import { logger } from "../../../util/utils";
+import {
+  MicrofrontendSpecification,
+  OneCXValuesSpecification,
+} from "../types";
 import {
   SyncWorkspace,
   SyncWorkspacesParameters,
@@ -325,6 +329,258 @@ describe("SyncWorkspace", () => {
       expect(products[0].microfrontends).toEqual([
         { appId: "other-ui", basePath: "/" },
       ]);
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("removeSynchronization removes the legacy entry created from the spec remoteName", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [{ appId: "onecx-shell", basePath: "/" }],
+      },
+    ]);
+    try {
+      const infoSpy = jest
+        .spyOn(logger, "info")
+        .mockImplementation(() => undefined);
+      new SyncWorkspace().removeSynchronization(values, {
+        ...params,
+        env: envDir,
+        remove: true,
+      });
+
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+
+      // The legacy entry (appId = remoteName) was the last one, so the
+      // whole product is dropped
+      expect(workspace.workspaces.ADMIN.products).toEqual([]);
+      // The removal of the legacy entry is reported explicitly
+      expect(infoSpy).toHaveBeenCalledWith(
+        expect.stringContaining("Removed legacy workspace entry with appId onecx-shell")
+      );
+      infoSpy.mockRestore();
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("removeSynchronization removes the uiName entry and the legacy remoteName entry of the same product", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [
+          { appId: "onecx-mock", basePath: "/" },
+          { appId: "onecx-shell", basePath: "/" },
+          { appId: "other-ui", basePath: "/" },
+        ],
+      },
+    ]);
+    try {
+      new SyncWorkspace().removeSynchronization(values, {
+        ...params,
+        env: envDir,
+        remove: true,
+      });
+
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+      const products = workspace.workspaces.ADMIN.products as {
+        productName: string;
+        microfrontends: { appId: string; basePath: string }[];
+      }[];
+
+      // Both the current and the legacy entry of this UI are removed, the
+      // entry of another UI stays
+      expect(products).toHaveLength(1);
+      expect(products[0].microfrontends).toEqual([
+        { appId: "other-ui", basePath: "/" },
+      ]);
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("removeSynchronization tolerates specs without a remoteName", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [{ appId: "onecx-mock", basePath: "/" }],
+      },
+    ]);
+    try {
+      const specsWithoutRemoteName: OneCXValuesSpecification = {
+        ...values,
+        operator: {
+          ...values.operator!,
+          microfrontend: {
+            specs: {
+              "shell-toast": {
+                // remoteName intentionally omitted
+                name: "shell-toast",
+                description: "Display shell toast notifications",
+                exposedModule: "./OneCXShellToastComponent",
+                note: "Imported MFE",
+                technology: "WEBCOMPONENTMODULE",
+                tagName: "ocx-shell-toast-component",
+                type: "COMPONENT",
+              } as unknown as MicrofrontendSpecification,
+            },
+          },
+        },
+      };
+
+      expect(() =>
+        new SyncWorkspace().removeSynchronization(specsWithoutRemoteName, {
+          ...params,
+          env: envDir,
+          remove: true,
+        }),
+      ).not.toThrow();
+
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+      expect(workspace.workspaces.ADMIN.products).toEqual([]);
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("removeSynchronization tolerates a microfrontend section without specs", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [{ appId: "onecx-mock", basePath: "/" }],
+      },
+    ]);
+    try {
+      const noSpecsValues: OneCXValuesSpecification = {
+        ...values,
+        operator: {
+          ...values.operator!,
+          microfrontend: {
+            specs: undefined as unknown as NonNullable<
+              OneCXValuesSpecification["operator"]
+            >["microfrontend"]["specs"],
+          },
+        },
+      };
+      // Without specs there are no legacy remote names to match; the
+      // current entry (appId = uiName) is still removed
+      expect(() =>
+        new SyncWorkspace().removeSynchronization(noSpecsValues, {
+          ...params,
+          env: envDir,
+          remove: true,
+        }),
+      ).not.toThrow();
+
+      // The file is written even without specs; mtime granularity may
+      // hide an immediate rewrite, so only the resulting content is
+      // asserted here (the existing no-write test covers mtime for the
+      // case where the early return must skip the write)
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+      expect(workspace.workspaces.ADMIN.products).toEqual([]);
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("removeSynchronization ignores a remoteName equal to the uiName", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [{ appId: "onecx-mock", basePath: "/" }],
+      },
+    ]);
+    try {
+      const valuesWithMatchingRemoteName: OneCXValuesSpecification = {
+        ...values,
+        operator: {
+          ...values.operator!,
+          microfrontend: {
+            specs: {
+              "shell-toast": {
+                remoteName: "onecx-mock",
+                name: "shell-toast",
+                description: "Display shell toast notifications",
+                exposedModule: "./OneCXShellToastComponent",
+                note: "Imported MFE",
+                technology: "WEBCOMPONENTMODULE",
+                tagName: "ocx-shell-toast-component",
+                type: "COMPONENT",
+              },
+            },
+          },
+        },
+      };
+
+      const infoSpy = jest
+        .spyOn(logger, "info")
+        .mockImplementation(() => undefined);
+      new SyncWorkspace().removeSynchronization(valuesWithMatchingRemoteName, {
+        ...params,
+        env: envDir,
+        remove: true,
+      });
+
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+
+      // The entry is removed via the uiName match; the remoteName equal to
+      // the uiName is not treated as a legacy entry
+      expect(workspace.workspaces.ADMIN.products).toEqual([]);
+      expect(infoSpy).not.toHaveBeenCalledWith(
+        expect.stringContaining("Removed legacy workspace entry")
+      );
+      infoSpy.mockRestore();
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("synchronize adds the entry to a product without a microfrontends array", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+      },
+    ]);
+    try {
+      expect(() =>
+        new SyncWorkspace().synchronize(values, {
+          ...params,
+          env: envDir,
+        }),
+      ).not.toThrow();
+
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+      const products = workspace.workspaces.ADMIN.products as {
+        productName: string;
+        baseUrl: string;
+        microfrontends: { appId: string; basePath: string }[];
+      }[];
+
+      expect(products).toHaveLength(1);
+      expect(products[0].microfrontends).toEqual([
+        { appId: "onecx-mock", basePath: "/" },
+      ]);
+      expect(products[0].baseUrl).toBe("base");
     } finally {
       fs.rmSync(envDir, { recursive: true, force: true });
     }

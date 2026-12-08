@@ -147,46 +147,50 @@ export class SyncPermissions
       params.productName
     );
 
+    // UIs that never had permissions (or were removed by an older version)
+    // may not have an assignments file at all. Throwing here would abort the
+    // whole removal flow, so a missing file is simply skipped.
     if (!fs.existsSync(assignmentsFilePath)) {
-      throw new Error(
-        `Assignments file not found at path: ${assignmentsFilePath}`
+      logger.info(
+        `No assignments file at ${assignmentsFilePath}. Skipping assignments removal.`
       );
-    }
+    } else {
+      const assignmentsFile = fs.readFileSync(assignmentsFilePath, "utf8");
+      const assignments = JSON.parse(assignmentsFile);
 
-    const assignmentsFile = fs.readFileSync(assignmentsFilePath, "utf8");
-    const assignments = JSON.parse(assignmentsFile);
-
-    if (
-      assignments.assignments?.[params.productName]?.[params.appName]?.[
-        params.roleName
-      ]
-    ) {
-      if (dry) {
-        logger.info(
-          `Dry Run: Would remove assignments for role ${params.roleName} in UI ${params.appName} for product ${params.productName}`
-        );
-      } else {
-        // Delete assignments for role
-        delete assignments.assignments[params.productName][params.appName][
+      if (
+        assignments.assignments?.[params.productName]?.[params.appName]?.[
           params.roleName
-        ];
-        // Cleanup empty sections
-        if (
-          Object.keys(
-            assignments.assignments[params.productName][params.appName]
-          ).length === 0
-        ) {
-          delete assignments.assignments[params.productName][params.appName];
+        ]
+      ) {
+        if (dry) {
+          logger.info(
+            `Dry Run: Would remove assignments for role ${params.roleName} in UI ${params.appName} for product ${params.productName}`
+          );
+        } else {
+          // Delete assignments for role
+          delete assignments.assignments[params.productName][params.appName][
+            params.roleName
+          ];
+          // Cleanup empty sections
+          if (
+            Object.keys(
+              assignments.assignments[params.productName][params.appName]
+            ).length === 0
+          ) {
+            delete assignments.assignments[params.productName][params.appName];
+          }
+          if (
+            Object.keys(assignments.assignments[params.productName]).length ===
+            0
+          ) {
+            delete assignments.assignments[params.productName];
+          }
+          fs.writeFileSync(
+            assignmentsFilePath,
+            JSON.stringify(assignments, null, 2)
+          );
         }
-        if (
-          Object.keys(assignments.assignments[params.productName]).length === 0
-        ) {
-          delete assignments.assignments[params.productName];
-        }
-        fs.writeFileSync(
-          assignmentsFilePath,
-          JSON.stringify(assignments, null, 2)
-        );
       }
     }
 
