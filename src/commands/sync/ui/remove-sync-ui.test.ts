@@ -3,6 +3,7 @@ import { SyncPermissions } from "../shared/sync-permissions";
 import { SyncProducts } from "../shared/sync-products";
 import { SyncMicrofrontends } from "./sync-microfrontends";
 import { SyncSlots } from "./sync-slots";
+import { SyncWorkspace } from "./sync-workspace";
 import { RemoveSyncUICommand } from "./remove-sync-ui";
 import { SyncUIData } from "./sync-ui";
 import { OneCXValuesSpecification } from "../types";
@@ -34,6 +35,7 @@ describe("Remove Sync UI Command", () => {
     jest.spyOn(SyncMicroservices.prototype, "removeSynchronization").mockReturnValue();
     jest.spyOn(SyncProducts.prototype, "removeSynchronization").mockReturnValue();
     jest.spyOn(SyncSlots.prototype, "removeSynchronization").mockReturnValue();
+    jest.spyOn(SyncWorkspace.prototype, "removeSynchronization").mockReturnValue();
   });
 
   test("remove uses the custom name even when a repository is set", () => {
@@ -75,6 +77,28 @@ describe("Remove Sync UI Command", () => {
       ...defaultData,
       name: undefined,
       uiName: "onecx-mock",
+    });
+  });
+
+  test("remove also removes the product from the workspace", () => {
+    const mockRemoveWorkspace = jest
+      .spyOn(SyncWorkspace.prototype, "removeSynchronization")
+      .mockReturnValue();
+
+    const values: OneCXValuesSpecification = {
+      image: {
+        repository: "onecx-mock",
+      },
+    } as OneCXValuesSpecification;
+
+    cmd.performSync({ ...defaultData }, values);
+
+    // The workspace entry of the product (including stale appIds created from
+    // the old remote name) must be removed as well, otherwise the remove
+    // command leaves stale entries that have to be deleted by hand.
+    expect(mockRemoveWorkspace).toHaveBeenCalledWith(values, {
+      ...defaultData,
+      uiName: "onecx-custom",
     });
   });
 });

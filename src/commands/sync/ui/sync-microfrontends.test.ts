@@ -239,7 +239,15 @@ describe("SyncMicrofrontends", () => {
         microfrontendsDir,
         "test_onecx-shell_shell-toast.json",
       );
-      fs.writeFileSync(legacyFilePath, "{}");
+      fs.writeFileSync(
+        legacyFilePath,
+        JSON.stringify({
+          appName: "onecx-mock",
+          remoteName: "onecx-shell",
+          exposedModule: "./OneCXShellToastComponent",
+          tagName: "ocx-shell-toast-component",
+        }),
+      );
 
       const params: SyncMicrofrontendsparams = {
         ...defaultParams,
@@ -265,6 +273,65 @@ describe("SyncMicrofrontends", () => {
         new SyncMicrofrontends().removeSynchronization(values, params);
 
         expect(fs.readdirSync(microfrontendsDir)).toEqual([]);
+      } finally {
+        fs.rmSync(envDir, { recursive: true, force: true });
+      }
+    });
+
+    test("removeSynchronization keeps legacy file names belonging to another UI", () => {
+      const envDir = fs.mkdtempSync(path.join(os.tmpdir(), "sync-mfe-"));
+      const microfrontendsDir = path.join(
+        envDir,
+        "onecx-data",
+        "product-store",
+        "microfrontends",
+      );
+      fs.mkdirSync(microfrontendsDir, { recursive: true });
+
+      // File name matching the legacy name, but written by a different UI
+      // whose uiName equals this spec's remoteName ("onecx-shell") for the
+      // same product and spec key. Its content differs from the spec being
+      // removed, so it must be kept.
+      const otherUiFilePath = path.join(
+        microfrontendsDir,
+        "test_onecx-shell_shell-toast.json",
+      );
+      fs.writeFileSync(
+        otherUiFilePath,
+        JSON.stringify({
+          appName: "onecx-shell",
+          remoteName: "onecx-shell",
+          exposedModule: "./SomeOtherComponent",
+          tagName: "ocx-other-component",
+        }),
+      );
+
+      const params: SyncMicrofrontendsparams = {
+        ...defaultParams,
+        env: envDir,
+      };
+
+      try {
+        const values = createValues({
+          specs: {
+            "shell-toast": {
+              remoteName: "onecx-shell",
+              name: "shell-toast",
+              description: "Display shell toast notifications",
+              exposedModule: "./OneCXShellToastComponent",
+              note: "Imported MFE",
+              technology: "WEBCOMPONENTMODULE",
+              tagName: "ocx-shell-toast-component",
+              type: "COMPONENT",
+            },
+          },
+        });
+
+        new SyncMicrofrontends().removeSynchronization(values, params);
+
+        expect(fs.readdirSync(microfrontendsDir)).toEqual([
+          "test_onecx-shell_shell-toast.json",
+        ]);
       } finally {
         fs.rmSync(envDir, { recursive: true, force: true });
       }
