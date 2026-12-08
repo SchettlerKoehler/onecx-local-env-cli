@@ -80,7 +80,7 @@ describe("Remove Sync UI Command", () => {
     });
   });
 
-  test("remove also removes the product from the workspace", () => {
+  test("remove also removes the UI entry from the workspace", () => {
     const mockRemoveWorkspace = jest
       .spyOn(SyncWorkspace.prototype, "removeSynchronization")
       .mockReturnValue();
@@ -93,9 +93,10 @@ describe("Remove Sync UI Command", () => {
 
     cmd.performSync({ ...defaultData }, values);
 
-    // The workspace entry of the product (including stale appIds created from
-    // the old remote name) must be removed as well, otherwise the remove
-    // command leaves stale entries that have to be deleted by hand.
+    // The workspace step must remove this UI's microfrontend entry as well
+    // (including stale appIds created from the old remote name), otherwise
+    // the remove command leaves stale entries that have to be deleted by
+    // hand. The product is only dropped when it was the last entry.
     expect(mockRemoveWorkspace).toHaveBeenCalledWith(values, {
       ...defaultData,
       uiName: "onecx-custom",

@@ -63,7 +63,15 @@ describe("SyncWorkspace", () => {
     workspaceName: "ADMIN",
   };
 
-  function setupWorkspaceFile(): string {
+  function setupWorkspaceFile(
+    products: unknown[] = [
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [],
+      },
+    ],
+  ): string {
     const envDir = fs.mkdtempSync(path.join(os.tmpdir(), "sync-workspace-"));
     const workspaceDir = path.join(envDir, "onecx-data", "workspace");
     fs.mkdirSync(workspaceDir, { recursive: true });
@@ -74,13 +82,7 @@ describe("SyncWorkspace", () => {
         {
           workspaces: {
             ADMIN: {
-              products: [
-                {
-                  productName: "test",
-                  baseUrl: "base",
-                  microfrontends: [],
-                },
-              ],
+              products,
             },
           },
         },
@@ -89,6 +91,15 @@ describe("SyncWorkspace", () => {
       ),
     );
     return envDir;
+  }
+
+  function readWorkspaceFile(envDir: string): unknown {
+    return JSON.parse(
+      fs.readFileSync(
+        path.join(envDir, "onecx-data", "workspace", "workspace.json"),
+        "utf8",
+      ),
+    );
   }
 
   test("adds one microfrontend entry with appId equal to uiName", () => {
@@ -157,6 +168,190 @@ describe("SyncWorkspace", () => {
 
       // No microfrontend entry should be added when specs are empty
       expect(product.microfrontends).toEqual([]);
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("removeSynchronization removes only the microfrontend of the given uiName", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [
+          { appId: "onecx-mock", basePath: "/" },
+          { appId: "other-ui", basePath: "/" },
+        ],
+      },
+    ]);
+    try {
+      new SyncWorkspace().removeSynchronization(values, {
+        ...params,
+        env: envDir,
+        remove: true,
+      });
+
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+      const products = workspace.workspaces.ADMIN.products as {
+        productName: string;
+        microfrontends: { appId: string; basePath: string }[];
+      }[];
+
+      // A product can be used by several UIs, so removing one UI must not
+      // drop the whole product
+      expect(products).toHaveLength(1);
+      expect(products[0].productName).toBe("test");
+      expect(products[0].microfrontends).toEqual([
+        { appId: "other-ui", basePath: "/" },
+      ]);
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("removeSynchronization removes the product when its last microfrontend is removed", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [{ appId: "onecx-mock", basePath: "/" }],
+      },
+    ]);
+    try {
+      new SyncWorkspace().removeSynchronization(values, {
+        ...params,
+        env: envDir,
+        remove: true,
+      });
+
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+
+      expect(workspace.workspaces.ADMIN.products).toEqual([]);
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("removeSynchronization keeps other products untouched", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [
+          { appId: "onecx-mock", basePath: "/" },
+          { appId: "other-ui", basePath: "/" },
+        ],
+      },
+      {
+        productName: "other-product",
+        baseUrl: "other-base",
+        microfrontends: [{ appId: "onecx-mock", basePath: "/" }],
+      },
+    ]);
+    try {
+      new SyncWorkspace().removeSynchronization(values, {
+        ...params,
+        env: envDir,
+        remove: true,
+      });
+
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+      const products = workspace.workspaces.ADMIN.products as {
+        productName: string;
+        microfrontends: { appId: string; basePath: string }[];
+      }[];
+
+      expect(products.map((p) => p.productName)).toEqual([
+        "test",
+        "other-product",
+      ]);
+      expect(products[0].microfrontends).toEqual([
+        { appId: "other-ui", basePath: "/" },
+      ]);
+      expect(products[1]).toEqual({
+        productName: "other-product",
+        baseUrl: "other-base",
+        microfrontends: [{ appId: "onecx-mock", basePath: "/" }],
+      });
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("removeSynchronization does not write when the uiName has no entry", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [{ appId: "other-ui", basePath: "/" }],
+      },
+    ]);
+    try {
+      const workspaceFilePath = path.join(
+        envDir,
+        "onecx-data",
+        "workspace",
+        "workspace.json",
+      );
+      const contentBefore = fs.readFileSync(workspaceFilePath, "utf8");
+      // Mark the file so a write is detectable even though the rewritten
+      // content would be byte-identical (trailing marker is not valid JSON
+      // for parsing, so append it as a separate sentinel via mtime)
+      const mtimeBefore = fs.statSync(workspaceFilePath).mtimeMs;
+
+      new SyncWorkspace().removeSynchronization(values, {
+        ...params,
+        env: envDir,
+        remove: true,
+      });
+
+      // Nothing matched, so the file must stay untouched
+      expect(fs.statSync(workspaceFilePath).mtimeMs).toBe(mtimeBefore);
+      expect(fs.readFileSync(workspaceFilePath, "utf8")).toBe(contentBefore);
+
+      const workspace = JSON.parse(contentBefore) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+      const products = workspace.workspaces.ADMIN.products as {
+        productName: string;
+        microfrontends: { appId: string; basePath: string }[];
+      }[];
+      expect(products[0].microfrontends).toEqual([
+        { appId: "other-ui", basePath: "/" },
+      ]);
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
+  test("removeSynchronization handles a product without a microfrontends array", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+      },
+    ]);
+    try {
+      new SyncWorkspace().removeSynchronization(values, {
+        ...params,
+        env: envDir,
+        remove: true,
+      });
+
+      // The product has no microfrontend entries, so nothing is removed and
+      // the product stays untouched
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+      expect(workspace.workspaces.ADMIN.products).toEqual([
+        { productName: "test", baseUrl: "base" },
+      ]);
     } finally {
       fs.rmSync(envDir, { recursive: true, force: true });
     }

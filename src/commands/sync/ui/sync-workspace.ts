@@ -151,11 +151,46 @@ export class SyncWorkspace
       return;
     }
 
-    // Remove product if it exists
-    existingProducts = existingProducts.filter(
+    // Remove only the microfrontend entry of this UI. A product can be used
+    // by several UIs, so removing the whole product would drop the entries
+    // of the other UIs as well.
+    const productIndex = existingProducts.findIndex(
       (product: ProductSpecification) =>
-        product.productName !== params.productName
+        product.productName === params.productName
     );
+
+    if (productIndex === -1) {
+      logger.verbose(
+        `Product "${params.productName}" not found in workspace "${workspaceName}". Skipping removal.`
+      );
+      return;
+    }
+
+    const product = existingProducts[productIndex];
+    const microfrontends = product.microfrontends ?? [];
+    const remainingMicrofrontends = microfrontends.filter(
+      (mf: ProductMicrofrontendSpecification) => mf.appId !== params.uiName
+    );
+
+    if (remainingMicrofrontends.length === microfrontends.length) {
+      logger.verbose(
+        `No microfrontend with appId ${params.uiName} found in product "${params.productName}". Skipping removal.`
+      );
+      return;
+    }
+
+    if (remainingMicrofrontends.length === 0) {
+      // The product is no longer used by any UI, so it can be removed
+      existingProducts = existingProducts.filter(
+        (_product: ProductSpecification, index: number) => index !== productIndex
+      );
+    } else {
+      product.microfrontends = remainingMicrofrontends;
+      existingProducts = existingProducts.map(
+        (_product: ProductSpecification, index: number) =>
+          index === productIndex ? product : _product
+      );
+    }
 
     workspace.workspaces[workspaceNameKey].products = existingProducts;
 
