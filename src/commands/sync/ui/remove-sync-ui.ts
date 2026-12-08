@@ -30,7 +30,7 @@ export class RemoveSyncUICommand implements SyncCommand<SyncUIData> {
       );
     }
     let uiName = data.name ?? "";
-    if (values.image.repository) {
+    if (values.image.repository && uiName === "") {
       uiName = values.image.repository.split("/").pop() ?? "";
     }
 
