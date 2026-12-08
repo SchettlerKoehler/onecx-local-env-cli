@@ -8,6 +8,7 @@ import { OneCXValuesSpecification } from "../types";
 import { SyncMicrofrontends } from "./sync-microfrontends";
 import { SyncSlots } from "./sync-slots";
 import { SyncUIData } from "./sync-ui";
+import { SyncWorkspace } from "./sync-workspace";
 
 export class RemoveSyncUICommand implements SyncCommand<SyncUIData> {
   run(data: SyncUIData, valuesMapper?: ValuesMapper): void {
@@ -59,6 +60,11 @@ export class RemoveSyncUICommand implements SyncCommand<SyncUIData> {
     });
     // Slots
     new SyncSlots().removeSynchronization(values, {
+      ...data,
+      uiName,
+    });
+    // Workspace
+    new SyncWorkspace().removeSynchronization(values, {
       ...data,
       uiName,
     });

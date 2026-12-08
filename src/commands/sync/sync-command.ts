@@ -11,6 +11,7 @@ export interface SharedSyncData {
   verbose: boolean;
   name?: string;
   onecxSectionPath: string;
+  assignmentsFilePrefix?: string;
 }
 
 export interface SyncCommand<T extends SharedSyncData> extends OnecxCommand<T> {

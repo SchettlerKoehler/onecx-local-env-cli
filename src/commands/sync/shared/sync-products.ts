@@ -68,22 +68,22 @@ export class SyncProducts implements SynchronizationStep<SyncProductsParams> {
     }
 
     /**
-     * For assignments
+     * For assignments: synchronize writes one assignments file per product
+     * (`<productName>.json`). If it doesn't exist, the product has no
+     * assignments and is therefore not in use via that path.
      */
     const assignmentsDir = getEnvDirectory("./onecx-data/permission-assignment", env);
-    const assignmentsFilePath = path.join(assignmentsDir, "onecx.json");
+    const assignmentsFilePath = path.join(assignmentsDir, `${productName}.json`);
 
     if (!fs.existsSync(assignmentsFilePath)) {
-      throw new Error(
-        `Assignments file not found at path: ${assignmentsFilePath}`
-      );
+      return false;
     }
 
     const assignmentsFile = fs.readFileSync(assignmentsFilePath, "utf8");
     const assignments = JSON.parse(assignmentsFile);
 
     // Section for product in assignments
-    if (assignments.assignments[productName] !== undefined) {
+    if (assignments.assignments?.[productName] !== undefined) {
       logger.info(
         `Product ${productName} is still in use by assignments, skipping removal.`
       );

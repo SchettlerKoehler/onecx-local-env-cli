@@ -3,7 +3,7 @@ import path from "path";
 import { SynchronizationStep } from "../../../util/synchronization-step";
 import { getEnvDirectory, logger } from "../../../util/utils";
 import { getSyncFileName } from "../shared/naming";
-import { OneCXValuesSpecification } from "../types";
+import { MicrofrontendSpecification, OneCXValuesSpecification } from "../types";
 import { SyncUIData } from "./sync-ui";
 
 export interface SyncMicrofrontendsparams extends SyncUIData {
@@ -105,18 +105,33 @@ export class SyncMicrofrontends implements SynchronizationStep<SyncMicrofrontend
     const microfrontends = values.operator.microfrontend.specs;
 
     for (const [key, spec] of Object.entries(microfrontends)) {
-      const fileNames = [
-        getSyncFileName(params.productName, params.uiName, key),
-      ];
+      const currentFileName = getSyncFileName(
+        params.productName,
+        params.uiName,
+        key,
+      );
       // Legacy file name written by versions before the uiName standardization
-      if (spec.remoteName && spec.remoteName !== params.uiName) {
-        fileNames.push(
-          getSyncFileName(params.productName, spec.remoteName, key),
-        );
-      }
-      for (const fileName of fileNames) {
+      const legacyFileName =
+        spec.remoteName && spec.remoteName !== params.uiName
+          ? getSyncFileName(params.productName, spec.remoteName, key)
+          : undefined;
+      for (const fileName of [currentFileName, legacyFileName]) {
+        if (!fileName) {
+          continue;
+        }
         const filePath = path.join(importsDirectory, fileName);
         if (fs.existsSync(filePath)) {
+          // The legacy file name may belong to a different UI synced for the
+          // same product (its uiName equals this spec's remoteName and the
+          // spec key matches), so only delete it when its content matches the
+          // spec being removed. Identical content in another UI's file cannot
+          // be distinguished and would still be removed.
+          if (fileName === legacyFileName && !matchesLegacySpec(filePath, spec)) {
+            logger.warning(
+              `Skipping ${filePath}: content does not match the microfrontend spec being removed.`,
+            );
+            continue;
+          }
           if (dry) {
             logger.info(`Dry Run: Would remove ${filePath}`);
           } else {
@@ -127,5 +142,21 @@ export class SyncMicrofrontends implements SynchronizationStep<SyncMicrofrontend
     }
 
     logger.info("Microfrontends removed successfully.");
+  }
+}
+
+function matchesLegacySpec(
+  filePath: string,
+  spec: MicrofrontendSpecification,
+): boolean {
+  try {
+    const content = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    return (
+      content.remoteName === spec.remoteName &&
+      content.exposedModule === spec.exposedModule &&
+      content.tagName === spec.tagName
+    );
+  } catch {
+    return false;
   }
 }

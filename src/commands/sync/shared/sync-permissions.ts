@@ -13,6 +13,8 @@ export interface SyncPermissionsParams extends SharedSyncData {
   assignmentsFilePrefix?: string;
 }
 
+const DEFAULT_ASSIGNMENTS_PREFIX = "onecx-local-env";
+
 export class SyncPermissions
   implements SynchronizationStep<SyncPermissionsParams>
 {
@@ -62,9 +64,11 @@ export class SyncPermissions
 
     // Sync assignments
     const assignmentsDir = getEnvDirectory("./onecx-data/permission-assignment", env);
+    const assignmentsFilePrefix =
+      params.assignmentsFilePrefix ?? DEFAULT_ASSIGNMENTS_PREFIX;
     const assignmentsFilePath = getAssignmentsFilePath(
       assignmentsDir,
-      params.assignmentsFilePrefix ?? "onecx-local-env",
+      assignmentsFilePrefix,
       params.productName
     );
 
@@ -72,7 +76,7 @@ export class SyncPermissions
     if (!fs.existsSync(assignmentsFilePath)) {
       // Create new assignments structure and file
       assignments = {
-        id: `${params.assignmentsFilePrefix}-import-assignments-${params.productName}`,
+        id: `${assignmentsFilePrefix}-import-assignments-${params.productName}`,
         assignments: {},
       };
       fs.writeFileSync(
@@ -139,7 +143,7 @@ export class SyncPermissions
     const assignmentsDir = getEnvDirectory("./onecx-data/permission-assignment", env);
     const assignmentsFilePath = getAssignmentsFilePath(
       assignmentsDir,
-      params.assignmentsFilePrefix ?? "",
+      params.assignmentsFilePrefix ?? DEFAULT_ASSIGNMENTS_PREFIX,
       params.productName
     );
 
