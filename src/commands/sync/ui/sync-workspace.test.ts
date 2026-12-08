@@ -369,6 +369,54 @@ describe("SyncWorkspace", () => {
     }
   });
 
+  test("removeSynchronization does not remove the legacy entry in dry mode", () => {
+    const envDir = setupWorkspaceFile([
+      {
+        productName: "test",
+        baseUrl: "base",
+        microfrontends: [{ appId: "onecx-shell", basePath: "/" }],
+      },
+    ]);
+    try {
+      const infoSpy = jest
+        .spyOn(logger, "info")
+        .mockImplementation(() => undefined);
+
+      new SyncWorkspace().removeSynchronization(values, {
+        ...params,
+        env: envDir,
+        remove: true,
+        dry: true,
+      });
+
+      // The prospective removal is announced, but not reported as done
+      expect(infoSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "Would remove legacy workspace entry with appId onecx-shell"
+        )
+      );
+      expect(infoSpy).not.toHaveBeenCalledWith(
+        expect.stringContaining("Removed legacy workspace entry")
+      );
+
+      // The file is untouched: the product and its legacy entry remain
+      const workspace = readWorkspaceFile(envDir) as {
+        workspaces: { ADMIN: { products: unknown[] } };
+      };
+      const products = workspace.workspaces.ADMIN.products as {
+        productName: string;
+        microfrontends: { appId: string; basePath: string }[];
+      }[];
+      expect(products).toHaveLength(1);
+      expect(products[0].microfrontends).toEqual([
+        { appId: "onecx-shell", basePath: "/" },
+      ]);
+      infoSpy.mockRestore();
+    } finally {
+      fs.rmSync(envDir, { recursive: true, force: true });
+    }
+  });
+
   test("removeSynchronization removes the uiName entry and the legacy remoteName entry of the same product", () => {
     const envDir = setupWorkspaceFile([
       {

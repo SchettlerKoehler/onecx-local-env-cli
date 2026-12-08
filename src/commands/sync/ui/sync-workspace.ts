@@ -210,7 +210,9 @@ export class SyncWorkspace
     // (there is no content to match). The info log makes it visible.
     removedLegacyAppIds.forEach((appId) =>
       logger.info(
-        `Removed legacy workspace entry with appId ${appId} (created from the old remote name).`
+        dry
+          ? `Dry Run: Would remove legacy workspace entry with appId ${appId} (created from the old remote name).`
+          : `Removed legacy workspace entry with appId ${appId} (created from the old remote name).`
       )
     );
 
